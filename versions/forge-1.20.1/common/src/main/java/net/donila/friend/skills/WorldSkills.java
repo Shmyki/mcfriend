@@ -248,7 +248,7 @@ public final class WorldSkills extends SavedData {
         this.setDirty();
         if (this.владелец != null && this.мир != null) {
             long now = this.мир.getGameTime();
-            if (now - this.последняяСинхронизация >= 20L) {
+            if (this.последняяСинхронизация == Long.MIN_VALUE || now - this.последняяСинхронизация >= 20L) {
                 this.последняяСинхронизация = now;
                 ServerPlayer player = this.мир.getServer().getPlayerList().getPlayer(this.владелец);
                 отправитьСнимок(player, this);
