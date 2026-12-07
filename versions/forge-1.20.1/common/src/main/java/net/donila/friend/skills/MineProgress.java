@@ -12,6 +12,7 @@ public final class MineProgress {
     public static final String КАМЕННАЯ = "к2";
     public static final long ПЕРВОЕ_ЖДЁТ_МС = 30000L;
     public static final long ПЕРВОЕ_БЕЗ_ОКНА_МС = 120000L;
+    private static boolean КЛИЕНТ_ВОЗВРАТ_ОТПРАВЛЕН;
 
     private MineProgress() {
     }
@@ -200,21 +201,46 @@ public final class MineProgress {
 
     public static void окноШахтыОткрылось() {
         WorldSkills н = WorldSkills.get();
-        if (н != null && н.первоеКопаниеЖдёт) {
+        if (WorldSkills.клиентскийПоток()) {
+            if (н.первоеКопаниеЖдёт && н.окноШахтыОткрылосьМс <= 0L) {
+                WorldSkills.запроситьПотратить("mine_open", "", "");
+            }
+            return;
+        }
+
+        if (н.первоеКопаниеЖдёт) {
             н.окноШахтыОткрылосьМс = System.currentTimeMillis();
             н.вернулсяВИгру = false;
+            н.изменено();
         }
     }
 
     public static void вИгре() {
         WorldSkills н = WorldSkills.get();
-        if (н != null && н.первоеКопаниеЖдёт && н.окноШахтыОткрылосьМс > 0L && !н.вернулсяВИгру) {
+        if (WorldSkills.клиентскийПоток()) {
+            if (!н.первоеКопаниеЖдёт || н.окноШахтыОткрылосьМс <= 0L || н.вернулсяВИгру) {
+                КЛИЕНТ_ВОЗВРАТ_ОТПРАВЛЕН = false;
+            } else if (!КЛИЕНТ_ВОЗВРАТ_ОТПРАВЛЕН) {
+                КЛИЕНТ_ВОЗВРАТ_ОТПРАВЛЕН = true;
+                WorldSkills.запроситьПотратить("mine_resume", "", "");
+            }
+            return;
+        }
+
+        if (н.первоеКопаниеЖдёт && н.окноШахтыОткрылосьМс > 0L && !н.вернулсяВИгру) {
             н.вернулсяВИгру = true;
+            н.изменено();
         }
     }
 
     public static synchronized void показатьКирку() {
         WorldSkills н = WorldSkills.get();
+        if (WorldSkills.клиентскийПоток()) {
+            if (!н.киркаШахтыПоказана) {
+                WorldSkills.запроситьПотратить("mine_pickaxe_shown", "", "");
+            }
+            return;
+        }
         if (!н.киркаШахтыПоказана) {
             н.киркаШахтыПоказана = true;
             н.изменено();
