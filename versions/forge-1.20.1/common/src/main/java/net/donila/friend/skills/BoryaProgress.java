@@ -94,7 +94,10 @@ public final class BoryaProgress {
         }
     }
 
-    public static synchronized boolean взять(String id) {
+        public static synchronized boolean взять(String id) {
+        if (WorldSkills.клиентскийПоток()) {
+            return WorldSkills.запроситьПотратить("take", "borya", id);
+        }
         if (очки() > 0 && доступен(id)) {
             WorldSkills п = WorldSkills.get();
             п.очкиБориВзято++;
