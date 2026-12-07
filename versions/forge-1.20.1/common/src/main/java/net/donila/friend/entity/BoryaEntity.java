@@ -1918,10 +1918,14 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
         if (this.tickCount % 40 == 0) {
             boolean ждёт = Wheel.ждётОтвета(this);
             if (ждёт || (FightProgress.естьНаЧтоПотратить() || BoryaProgress.естьНаЧтоПотратить()) && this.tickCount >= this.уровеньПоказанДо) {
-                if (this.level()
-                    .getNearestPlayer(this.getX(), this.getY(), this.getZ(), 32.0, кто -> EntitySelector.NO_SPECTATORS.test(кто) && кто.isAlive()) instanceof ServerPlayer игрок
-                    )
-                 {
+                ServerPlayer игрок = null;
+                if (this.level() instanceof ServerLevel мир) {
+                    игрок = this.владелец == null
+                        ? (мир.getNearestPlayer(this.getX(), this.getY(), this.getZ(), 32.0,
+                            кто -> EntitySelector.NO_SPECTATORS.test(кто) && кто.isAlive()) instanceof ServerPlayer ближайший ? ближайший : null)
+                        : мир.getServer().getPlayerList().getPlayer(this.владелец);
+                }
+                if (игрок != null) {
                     игрок.displayClientMessage(
                         ждёт
                             ? Component.translatable("mcfriend.wheel.waiting", new Object[]{Component.keybind("key.mcfriend.wheel")})
@@ -1936,19 +1940,26 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     private void очкоБори() {
         if (this.level() instanceof ServerLevel мир) {
             BoryaProgress.боряЕсть(мир);
-            if (this.tickCount % 20 == 0 && !мир.players().stream().noneMatch(игрокx -> игрокx.distanceTo(this) <= 32.0)) {
+            ServerPlayer хозяин = this.владелец == null ? null : мир.getServer().getPlayerList().getPlayer(this.владелец);
+            boolean рядом = this.владелец == null
+                ? мир.players().stream().anyMatch(игрокx -> игрокx.distanceTo(this) <= 32.0)
+                : хозяин != null && хозяин.distanceTo(this) <= 32.0;
+            if (this.tickCount % 20 == 0 && рядом) {
                 int очко = BoryaProgress.новоеОчко();
                 if (очко > 0) {
                     if (!BoryaProgress.естьНаЧтоПотратить()) {
-                        McFriend.LOGGER
-                            .info("Боря: новое очко ветки Бори, заработано {}, неистрачено {} — потратить не на что, молчу", очко, BoryaProgress.очки());
+                        McFriend.LOGGER.info(
+                            "Боря: новое очко ветки Бори, заработано {}, неистрачено {} — потратить не на что, молчу",
+                            очко,
+                            BoryaProgress.очки()
+                        );
                     } else {
                         McFriend.LOGGER.info("Боря: новое очко ветки Бори, заработано {}, неистрачено {}", очко, BoryaProgress.очки());
                         мир.sendParticles(ParticleTypes.HAPPY_VILLAGER, this.getX(), this.getY() + 1.0, this.getZ(), 40, 0.5, 0.9, 0.5, 0.05);
                         this.показалУровень();
 
                         for (Player игрок : мир.players()) {
-                            if (игрок.distanceTo(this) <= 32.0) {
+                            if (this.владелец == null ? игрок.distanceTo(this) <= 32.0 : игрок.getUUID().equals(this.владелец)) {
                                 игрок.displayClientMessage(Component.translatable("mcfriend.borya.point"), true);
                                 игрок.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.0F);
                                 игрок.playNotifySound((SoundEvent)SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.PLAYERS, 0.8F, 1.0F);
