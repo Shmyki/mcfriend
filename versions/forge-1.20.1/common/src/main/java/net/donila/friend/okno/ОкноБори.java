@@ -62,7 +62,10 @@ public final class ОкноБори extends AbstractContainerMenu {
     }
 
     public boolean stillValid(Player player) {
-        return this.чей == null || this.чей.isAlive() && !this.чей.isRemoved();
+        return this.чей == null
+            || (this.чей.владелец() == null || player.getUUID().equals(this.чей.владелец()))
+                && this.чей.isAlive()
+                && !this.чей.isRemoved();
     }
 
     public static final class Броня implements Container {
