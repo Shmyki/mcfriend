@@ -14,6 +14,7 @@ import net.donila.friend.home.BoryaBed;
 import net.donila.friend.home.HomeMemory;
 import net.donila.friend.meter.Tiredness;
 import net.donila.friend.skills.MineProgress;
+import net.donila.friend.skills.WorldSkills;
 import net.donila.friend.skills.OpenSkills;
 import net.donila.friend.talk.Lines;
 import net.donila.friend.talk.Remark;
@@ -98,7 +99,7 @@ public final class Wheel {
 
     public static BoryaEntity ближний(ServerPlayer игрок) {
         return игрок.serverLevel()
-            .getEntities(ModEntities.BORYA, б -> б.isAlive() && б.distanceToSqr(игрок) <= 16384.0)
+            .getEntities(ModEntities.BORYA, б -> б.isAlive() && игрок.getUUID().equals(б.владелец()) && б.distanceToSqr(игрок) <= 16384.0)
             .stream()
             .min(Comparator.comparingDouble(игрок::distanceToSqr))
             .orElse(null);
@@ -601,6 +602,7 @@ public final class Wheel {
     }
 
     public static void открыть(ServerPlayer игрок, WheelAsk просьба) {
+        try (WorldSkills.Scope ignored = WorldSkills.использовать(игрок.getUUID())) {
         BoryaEntity боря = ближний(игрок);
         if (боря == null) {
             игрок.displayClientMessage(Component.literal("Бори рядом нет"), true);
@@ -610,9 +612,11 @@ public final class Wheel {
                 игрок, new WheelShow(боря.getName().getString(), ответы(игрок, боря, кровать), кровать == null ? Long.MIN_VALUE : кровать.asLong())
             );
         }
+        }
     }
 
     public static boolean выбрал(ServerPlayer игрок, WheelPick выбор) {
+        try (WorldSkills.Scope ignored = WorldSkills.использовать(игрок.getUUID())) {
         BoryaEntity боря = ближний(игрок);
         if (боря == null) {
             return false;
@@ -800,6 +804,7 @@ public final class Wheel {
         } else {
             McFriend.LOGGER.info("Боря: колесо — «{}» уже нельзя", выбор.выбор());
             return false;
+        }
         }
     }
 }
