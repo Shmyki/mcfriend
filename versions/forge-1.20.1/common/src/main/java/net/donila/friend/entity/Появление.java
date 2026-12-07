@@ -94,10 +94,10 @@ public final class Появление extends SavedData {
     }
 
     private static void вошёл(ServerPlayer игрок, MinecraftServer сервер) {
-        ЗАГРУЖЕНЫ.remove(игрок.getUUID());
         if (игрок == null || System.getProperty("fabric-api.gametest") != null) {
             return;
         }
+        ЗАГРУЖЕНЫ.remove(игрок.getUUID());
 
         UUID владелец = игрок.getUUID();
         BoryaEntity боря = найтиСвоего(сервер, владелец);
@@ -143,7 +143,7 @@ public final class Появление extends SavedData {
             return null;
         }
 
-        BoryaEntity ужеЕсть = найтиСвоего(игрок.server, игрок.getUUID());
+        BoryaEntity ужеЕсть = найтиСвоего(мир.getServer(), игрок.getUUID());
         if (ужеЕсть != null) {
             return ужеЕсть;
         }
