@@ -96,6 +96,7 @@ public class McFriendClient {
         });
         Platform.get().client().playDisconnect((handler, client) -> {
             WorldSkills.очиститьКлиента();
+            MineProgress.очиститьКлиентскоеСостояние();
             PathDebugRenderer.forget();
             RouteDebugRenderer.forget();
             BoxRenderer.forget();
