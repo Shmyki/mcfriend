@@ -47,7 +47,7 @@ public final class BoryaBag extends AbstractContainerMenu {
 
     public static void register() {
         Platform.get().events().attackEntity((игрок, мир, рука, кто, попал) -> {
-            if (кто instanceof BoryaEntity боря && можно(игрок)) {
+            if (кто instanceof BoryaEntity боря && можно(игрок) && владелец(игрок, боря)) {
                 if (!мир.isClientSide) {
                     открыть(игрок, боря);
                 }
@@ -63,7 +63,14 @@ public final class BoryaBag extends AbstractContainerMenu {
         return игрок.isShiftKeyDown() && игрок.getAbilities().instabuild && !игрок.isSpectator();
     }
 
+    public static boolean владелец(Player игрок, BoryaEntity боря) {
+        return боря.владелец() == null || игрок.getUUID().equals(боря.владелец());
+    }
+
     public static void открыть(Player игрок, BoryaEntity боря) {
+        if (!владелец(игрок, боря)) {
+            return;
+        }
         игрок.openMenu(new SimpleMenuProvider((id, твой, кто) -> new BoryaBag(id, твой, боря), Component.literal("Мешок Бори")));
     }
 
@@ -143,7 +150,11 @@ public final class BoryaBag extends AbstractContainerMenu {
     }
 
     public boolean stillValid(Player player) {
-        return this.чей == null || this.чей.isAlive() && player.distanceToSqr(this.чей) <= 64.0 && player.getAbilities().instabuild;
+        return this.чей == null
+            || владелец(player, this.чей)
+                && this.чей.isAlive()
+                && player.distanceToSqr(this.чей) <= 64.0
+                && player.getAbilities().instabuild;
     }
 
     public void removed(Player player) {
