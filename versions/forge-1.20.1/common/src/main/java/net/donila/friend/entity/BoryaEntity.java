@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Map.Entry;
@@ -182,6 +183,7 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     private static final EntityDataAccessor<Boolean> SHOWS = SynchedEntityData.defineId(BoryaEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> LOOKS = SynchedEntityData.defineId(BoryaEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> TIGHT = SynchedEntityData.defineId(BoryaEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Optional<UUID>> OWNER = SynchedEntityData.defineId(BoryaEntity.class, EntityDataSerializers.OPTIONAL_UUID);
     private int теснотаДо;
     private int осматриваетсяДо;
     private static final EntityDataAccessor<Float> HUNT = SynchedEntityData.defineId(BoryaEntity.class, EntityDataSerializers.FLOAT);
@@ -601,14 +603,16 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
         this.entityData.define(HUNT, 0.0F);
         this.entityData.define(LOOKS, false);
         this.entityData.define(TIGHT, false);
+        this.entityData.define(OWNER, Optional.empty());
     }
 
     public UUID владелец() {
-        return this.владелец;
+        return this.entityData.get(OWNER).orElse(null);
     }
 
     public void владелец(UUID владелец) {
         this.владелец = владелец;
+        this.entityData.set(OWNER, Optional.ofNullable(владелец));
     }
 
     @Override
@@ -3357,7 +3361,7 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     @Override
     public void readAdditionalSaveData(CompoundTag nbt) {
         super.readAdditionalSaveData(nbt);
-        this.владелец = nbt.hasUUID("ВладелецБори") ? nbt.getUUID("ВладелецБори") : null;
+        this.владелец(nbt.hasUUID("ВладелецБори") ? nbt.getUUID("ВладелецБори") : null);
         this.найдиЕды = nbt.hasUUID("НайдиЕды") ? nbt.getUUID("НайдиЕды") : null;
         this.найдиЕдыС = nbt.getLong("НайдиЕдыС");
         this.найдиЕдыЗаМной = nbt.getBoolean("НайдиЕдыЗаМной");
