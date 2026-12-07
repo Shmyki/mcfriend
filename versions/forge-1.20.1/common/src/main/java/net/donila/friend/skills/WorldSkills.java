@@ -1,9 +1,16 @@
 package net.donila.friend.skills;
 
+import net.donila.friend.McFriend;
+import net.donila.friend.platform.Network;
 import net.donila.friend.platform.Platform;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.network.FriendlyByteBuf;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
@@ -17,6 +24,15 @@ public final class WorldSkills extends SavedData {
     private static final boolean СТЕНД = System.getProperty("fabric-api.gametest") != null;
     private static final List<String> ИНСТРУМЕНТЫ_НА_СТЕНДЕ = List.of("borya.и1", "borya.и2", "borya.и3", "borya.и4", "borya.и5");
     private static volatile WorldSkills сейчас = new WorldSkills();
+    private static volatile ServerLevel СЕРВЕРНЫЙ_МИР;
+    private static final ThreadLocal<UUID> ВЛАДЕЛЕЦ = new ThreadLocal<>();
+    private static final ThreadLocal<UUID> КЛИЕНТ_ВЛАДЕЛЕЦ = new ThreadLocal<>();
+    private static final Map<UUID, WorldSkills> КЛИЕНТСКИЕ = new ConcurrentHashMap<>();
+    private UUID владелец;
+    private ServerLevel мир;
+    private UUID старыйВладелец;
+    private boolean инициализирован;
+    private long последняяСинхронизация = Long.MIN_VALUE;
     volatile List<String> открытые = List.of();
     volatile int очкиБоя;
     volatile int уровеньБоя;
@@ -61,25 +77,255 @@ public final class WorldSkills extends SavedData {
     }
 
     public static WorldSkills get() {
+        UUID owner = ВЛАДЕЛЕЦ.get();
+        if (owner != null) {
+            return для(owner);
+        }
+
+        UUID clientOwner = КЛИЕНТ_ВЛАДЕЛЕЦ.get();
+        if (clientOwner != null) {
+            return КЛИЕНТСКИЕ.computeIfAbsent(clientOwner, id -> {
+                WorldSkills profile = new WorldSkills();
+                profile.владелец = id;
+                return profile;
+            });
+        }
+
         return сейчас;
     }
 
-    public static void register() {
-        Platform.get().events().worldLoad((сервер, мир) -> {
-            if (мир.dimension() == Level.OVERWORLD) {
-                открыт(мир);
+    public static WorldSkills для(UUID owner) {
+        if (owner == null) {
+            return сейчас;
+        }
+
+        ServerLevel level = СЕРВЕРНЫЙ_МИР;
+        if (level == null) {
+            return КЛИЕНТСКИЕ.computeIfAbsent(owner, id -> {
+                WorldSkills profile = new WorldSkills();
+                profile.владелец = id;
+                return profile;
+            });
+        }
+
+        String имя = "mcfriend_skills_" + owner;
+        WorldSkills profile = (WorldSkills)level.getDataStorage().computeIfAbsent(WorldSkills::load, WorldSkills::new, имя);
+        profile.владелец = owner;
+        profile.мир = level;
+        if (!profile.инициализирован) {
+            if (сейчас.старыйВладелец == null) {
+                profile.скопировать(сейчас);
+                сейчас.старыйВладелец = owner;
+                сейчас.setDirty();
             }
-        });
-        Platform.get().events().serverStopped(сервер -> сейчас = new WorldSkills());
-        Platform.get().events().serverTickEnd(сервер -> BoryaProgress.тик(сервер.overworld()));
+            profile.инициализирован = true;
+            profile.setDirty();
+        }
+        return profile;
     }
 
-    private static void открыт(ServerLevel мир) {
-        сейчас = (WorldSkills)мир.getDataStorage().computeIfAbsent(WorldSkills::load, WorldSkills::new, "mcfriend_skills");
+    public static Scope использовать(UUID owner) {
+        UUID previous = ВЛАДЕЛЕЦ.get();
+        if (owner == null) {
+            ВЛАДЕЛЕЦ.remove();
+        } else {
+            ВЛАДЕЛЕЦ.set(owner);
+        }
+        return new Scope(previous);
+    }
+
+    public static void владелецКлиента(UUID owner) {
+        if (owner == null) {
+            КЛИЕНТ_ВЛАДЕЛЕЦ.remove();
+        } else {
+            КЛИЕНТ_ВЛАДЕЛЕЦ.set(owner);
+            КЛИЕНТСКИЕ.computeIfAbsent(owner, id -> {
+                WorldSkills profile = new WorldSkills();
+                profile.владелец = id;
+                return profile;
+            });
+        }
+    }
+
+    public static void очиститьКлиента() {
+        КЛИЕНТ_ВЛАДЕЛЕЦ.remove();
+        КЛИЕНТСКИЕ.clear();
+    }
+
+    public static boolean клиентскийПоток() {
+        return КЛИЕНТ_ВЛАДЕЛЕЦ.get() != null;
+    }
+
+    public static void принятьСнимок(UUID owner, CompoundTag data) {
+        if (owner != null && data != null) {
+            WorldSkills profile = load(data);
+            profile.владелец = owner;
+            КЛИЕНТСКИЕ.put(owner, profile);
+        }
+    }
+
+    public static void синхронизировать(ServerPlayer player) {
+        if (player != null) {
+            отправитьСнимок(player, для(player.getUUID()));
+        }
+    }
+
+    private static void отправитьСнимок(ServerPlayer player, WorldSkills profile) {
+        if (player != null && profile != null && Platform.get().canSend(player, Sync.ID)) {
+            Platform.get().sendToPlayer(player, new Sync(player.getUUID(), profile.save(new CompoundTag())));
+        }
+    }
+
+    public static void register() {
+        Platform.get().network().s2c(new Network.Type<>(Sync.class, Sync.ID, Sync::read));
+        Platform.get().network().c2s(new Network.Type<>(Spend.class, Spend.ID, Spend::read));
+        Platform.get().network().onServer(Spend.class, (request, context) ->
+            context.server().execute(() -> обработать(context.player(), request))
+        );
+        Platform.get().events().worldLoad((сервер, мир) -> {
+            if (мир.dimension() == Level.OVERWORLD) {
+                открыть(мир);
+            }
+        });
+        Platform.get().events().playerJoin((игрок, сервер) -> синхронизировать(игрок));
+        Platform.get().events().serverStopped(сервер -> {
+            СЕРВЕРНЫЙ_МИР = null;
+            сейчас = new WorldSkills();
+            КЛИЕНТСКИЕ.clear();
+        });
+    }
+
+    private static void открыть(ServerLevel мир) {
+        СЕРВЕРНЫЙ_МИР = мир;
+        сейчас = (WorldSkills)мир.getDataStorage().computeIfAbsent(WorldSkills::load, WorldSkills::new, ИМЯ);
+    }
+
+    private static void обработать(ServerPlayer player, Spend request) {
+        if (player == null) {
+            return;
+        }
+
+        try (Scope ignored = использовать(player.getUUID())) {
+            switch (request.action()) {
+                case "take" -> {
+                    switch (request.branch()) {
+                        case "borya" -> BoryaProgress.взять(request.id());
+                        case "fight" -> FightProgress.взять(request.id());
+                        case "mine" -> MineProgress.взять(request.id());
+                        default -> {
+                        }
+                    }
+                }
+                case "mine_open" -> MineProgress.окноШахтыОткрылось();
+                case "mine_resume" -> MineProgress.вИгре();
+                default -> {
+                }
+            }
+        }
+
+        синхронизировать(player);
     }
 
     void изменено() {
+        this.инициализирован = true;
         this.setDirty();
+        if (this.владелец != null && this.мир != null) {
+            long now = this.мир.getGameTime();
+            if (now - this.последняяСинхронизация >= 20L) {
+                this.последняяСинхронизация = now;
+                ServerPlayer player = this.мир.getServer().getPlayerList().getPlayer(this.владелец);
+                отправитьСнимок(player, this);
+            }
+        }
+    }
+
+    private void скопировать(WorldSkills source) {
+        this.открытые = source.открытые;
+        this.очкиБоя = source.очкиБоя;
+        this.уровеньБоя = source.уровеньБоя;
+        this.опытБоя = source.опытБоя;
+        this.стенкиПоказаны = source.стенкиПоказаны;
+        this.узлыПоказаны = source.узлыПоказаны;
+        this.ступеньБояПоказана = source.ступеньБояПоказана;
+        this.замокБояСломан = source.замокБояСломан;
+        this.прожито = source.прожито;
+        this.часыБыли = source.часыБыли;
+        this.очкиБориВзято = source.очкиБориВзято;
+        this.очкиБориПоказано = source.очкиБориПоказано;
+        this.ступеньБориПоказана = source.ступеньБориПоказана;
+        this.очкиШахты = source.очкиШахты;
+        this.уровеньШахты = source.уровеньШахты;
+        this.опытШахты = source.опытШахты;
+        this.стенкиШахтыПоказаны = source.стенкиШахтыПоказаны;
+        this.узлыШахтыПоказаны = source.узлыШахтыПоказаны;
+        this.ступеньШахтыПоказана = source.ступеньШахтыПоказана;
+        this.киркаШахтыПоказана = source.киркаШахтыПоказана;
+        this.вместеВШахте = source.вместеВШахте;
+        this.рудыУчёбы = source.рудыУчёбы;
+        this.первыйУголь = source.первыйУголь;
+        this.первоеЖелезо = source.первоеЖелезо;
+        this.первыйЛазурит = source.первыйЛазурит;
+        this.первыеРуды = source.первыеРуды;
+        this.первоеКопаниеЖдёт = source.первоеКопаниеЖдёт;
+        this.окноШахтыОткрылосьМс = source.окноШахтыОткрылосьМс;
+        this.вернулсяВИгру = source.вернулсяВИгру;
+        this.первоеКопаниеЖдётСМс = source.первоеКопаниеЖдётСМс;
+    }
+
+    public static final class Scope implements AutoCloseable {
+        private final UUID previous;
+
+        private Scope(UUID previous) {
+            this.previous = previous;
+        }
+
+        @Override
+        public void close() {
+            if (this.previous == null) {
+                ВЛАДЕЛЕЦ.remove();
+            } else {
+                ВЛАДЕЛЕЦ.set(this.previous);
+            }
+        }
+    }
+
+    public record Sync(UUID owner, CompoundTag data) implements Network.Payload {
+        public static final ResourceLocation ID = McFriend.id("player_skills_sync");
+
+        @Override
+        public ResourceLocation id() {
+            return ID;
+        }
+
+        @Override
+        public void write(FriendlyByteBuf buf) {
+            buf.writeUUID(this.owner);
+            buf.writeNbt(this.data);
+        }
+
+        public static Sync read(FriendlyByteBuf buf) {
+            return new Sync(buf.readUUID(), buf.readNbt());
+        }
+    }
+
+    public record Spend(String action, String branch, String id) implements Network.Payload {
+        public static final ResourceLocation ID = McFriend.id("player_skills_spend");
+
+        @Override
+        public ResourceLocation id() {
+            return ID;
+        }
+
+        @Override
+        public void write(FriendlyByteBuf buf) {
+            buf.writeUtf(this.action, 32);
+            buf.writeUtf(this.branch, 32);
+            buf.writeUtf(this.id, 64);
+        }
+
+        public static Spend read(FriendlyByteBuf buf) {
+            return new Spend(buf.readUtf(32), buf.readUtf(32), buf.readUtf(64));
+        }
     }
 
     private static WorldSkills load(CompoundTag тег) {
@@ -111,6 +357,8 @@ public final class WorldSkills extends SavedData {
         п.первыйЛазурит = тег.getBoolean("первыйЛазурит");
         п.первыеРуды = тег.contains("первыеРуды") ? строки(тег, "первыеРуды") : List.of();
         п.первоеКопаниеЖдёт = тег.getBoolean("первоеКопаниеЖдёт");
+        п.инициализирован = тег.getBoolean("инициализирован");
+        п.старыйВладелец = тег.hasUUID("старыйВладелец") ? тег.getUUID("старыйВладелец") : null;
         return п;
     }
 
@@ -177,6 +425,10 @@ public final class WorldSkills extends SavedData {
         this.первыеРуды.forEach(s -> первые.add(StringTag.valueOf(s)));
         nbt.put("первыеРуды", первые);
         nbt.putBoolean("первоеКопаниеЖдёт", this.первоеКопаниеЖдёт);
+        nbt.putBoolean("инициализирован", true);
+        if (this.старыйВладелец != null) {
+            nbt.putUUID("старыйВладелец", this.старыйВладелец);
+        }
         return nbt;
     }
 
