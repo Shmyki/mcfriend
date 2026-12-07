@@ -44,6 +44,7 @@ import net.donila.friend.note.Notes;
 import net.donila.friend.perception.Ears;
 import net.donila.friend.perception.Weather;
 import net.donila.friend.skills.BoryaProgress;
+import net.donila.friend.skills.BoryaProgress;
 import net.donila.friend.skills.FightProgress;
 import net.donila.friend.skills.WorldSkills;
 import net.donila.friend.talk.Bubble;
@@ -624,6 +625,9 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
 
     private void tickOwned() {
         super.tick();
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel мир) {
+            BoryaProgress.тик(мир);
+        }
         if (!this.неВСвоёмМире()) {
             if (!this.level().isClientSide && this.tickCount > this.осматриваетсяДо && (Boolean)this.entityData.get(LOOKS)) {
                 this.entityData.set(LOOKS, false);
