@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.Map.Entry;
@@ -45,6 +46,7 @@ import net.donila.friend.perception.Ears;
 import net.donila.friend.perception.Weather;
 import net.donila.friend.skills.BoryaProgress;
 import net.donila.friend.skills.FightProgress;
+import net.donila.friend.skills.WorldSkills;
 import net.donila.friend.talk.Bubble;
 import net.donila.friend.talk.Lines;
 import net.donila.friend.talk.Met;
@@ -181,6 +183,7 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     private static final EntityDataAccessor<Boolean> SHOWS = SynchedEntityData.defineId(BoryaEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> LOOKS = SynchedEntityData.defineId(BoryaEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> TIGHT = SynchedEntityData.defineId(BoryaEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Optional<UUID>> OWNER = SynchedEntityData.defineId(BoryaEntity.class, EntityDataSerializers.OPTIONAL_UUID);
     private int теснотаДо;
     private int осматриваетсяДо;
     private static final EntityDataAccessor<Float> HUNT = SynchedEntityData.defineId(BoryaEntity.class, EntityDataSerializers.FLOAT);
@@ -309,6 +312,7 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     private boolean дерётся;
     private boolean бросили;
     private int уровеньПоказанДо;
+    private UUID владелец;
     private final Notes notes = new Notes();
     public static final String ДАЛ = "игрок дал";
     public static final String СКАЗАЛ = "сказал игроку";
@@ -599,11 +603,34 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
         this.entityData.define(HUNT, 0.0F);
         this.entityData.define(LOOKS, false);
         this.entityData.define(TIGHT, false);
+        this.entityData.define(OWNER, Optional.empty());
+    }
+
+    public UUID владелец() {
+        return this.entityData.get(OWNER).orElse(null);
+    }
+
+    public void владелец(UUID владелец) {
+        this.владелец = владелец;
+        this.entityData.set(OWNER, Optional.ofNullable(владелец));
     }
 
     @Override
     public void tick() {
+        if (!this.level().isClientSide && this.владелец != null) {
+            try (WorldSkills.Scope ignored = WorldSkills.использовать(this.владелец)) {
+                this.tickOwned();
+            }
+        } else {
+            this.tickOwned();
+        }
+    }
+
+    private void tickOwned() {
         super.tick();
+        if (!this.level().isClientSide && this.level() instanceof ServerLevel мир) {
+            BoryaProgress.тик(мир);
+        }
         if (!this.неВСвоёмМире()) {
             if (!this.level().isClientSide && this.tickCount > this.осматриваетсяДо && (Boolean)this.entityData.get(LOOKS)) {
                 this.entityData.set(LOOKS, false);
@@ -1894,10 +1921,14 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
         if (this.tickCount % 40 == 0) {
             boolean ждёт = Wheel.ждётОтвета(this);
             if (ждёт || (FightProgress.естьНаЧтоПотратить() || BoryaProgress.естьНаЧтоПотратить()) && this.tickCount >= this.уровеньПоказанДо) {
-                if (this.level()
-                    .getNearestPlayer(this.getX(), this.getY(), this.getZ(), 32.0, кто -> EntitySelector.NO_SPECTATORS.test(кто) && кто.isAlive()) instanceof ServerPlayer игрок
-                    )
-                 {
+                ServerPlayer игрок = null;
+                if (this.level() instanceof ServerLevel мир) {
+                    игрок = this.владелец == null
+                        ? (мир.getNearestPlayer(this.getX(), this.getY(), this.getZ(), 32.0,
+                            кто -> EntitySelector.NO_SPECTATORS.test(кто) && кто.isAlive()) instanceof ServerPlayer ближайший ? ближайший : null)
+                        : мир.getServer().getPlayerList().getPlayer(this.владелец);
+                }
+                if (игрок != null) {
                     игрок.displayClientMessage(
                         ждёт
                             ? Component.translatable("mcfriend.wheel.waiting", new Object[]{Component.keybind("key.mcfriend.wheel")})
@@ -1912,19 +1943,26 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     private void очкоБори() {
         if (this.level() instanceof ServerLevel мир) {
             BoryaProgress.боряЕсть(мир);
-            if (this.tickCount % 20 == 0 && !мир.players().stream().noneMatch(игрокx -> игрокx.distanceTo(this) <= 32.0)) {
+            ServerPlayer хозяин = this.владелец == null ? null : мир.getServer().getPlayerList().getPlayer(this.владелец);
+            boolean рядом = this.владелец == null
+                ? мир.players().stream().anyMatch(игрокx -> игрокx.distanceTo(this) <= 32.0)
+                : хозяин != null && хозяин.distanceTo(this) <= 32.0;
+            if (this.tickCount % 20 == 0 && рядом) {
                 int очко = BoryaProgress.новоеОчко();
                 if (очко > 0) {
                     if (!BoryaProgress.естьНаЧтоПотратить()) {
-                        McFriend.LOGGER
-                            .info("Боря: новое очко ветки Бори, заработано {}, неистрачено {} — потратить не на что, молчу", очко, BoryaProgress.очки());
+                        McFriend.LOGGER.info(
+                            "Боря: новое очко ветки Бори, заработано {}, неистрачено {} — потратить не на что, молчу",
+                            очко,
+                            BoryaProgress.очки()
+                        );
                     } else {
                         McFriend.LOGGER.info("Боря: новое очко ветки Бори, заработано {}, неистрачено {}", очко, BoryaProgress.очки());
                         мир.sendParticles(ParticleTypes.HAPPY_VILLAGER, this.getX(), this.getY() + 1.0, this.getZ(), 40, 0.5, 0.9, 0.5, 0.05);
                         this.показалУровень();
 
                         for (Player игрок : мир.players()) {
-                            if (игрок.distanceTo(this) <= 32.0) {
+                            if (this.владелец == null ? игрок.distanceTo(this) <= 32.0 : игрок.getUUID().equals(this.владелец)) {
                                 игрок.displayClientMessage(Component.translatable("mcfriend.borya.point"), true);
                                 игрок.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.0F);
                                 игрок.playNotifySound((SoundEvent)SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.PLAYERS, 0.8F, 1.0F);
@@ -3323,6 +3361,7 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     @Override
     public void readAdditionalSaveData(CompoundTag nbt) {
         super.readAdditionalSaveData(nbt);
+        this.владелец(nbt.hasUUID("ВладелецБори") ? nbt.getUUID("ВладелецБори") : null);
         this.найдиЕды = nbt.hasUUID("НайдиЕды") ? nbt.getUUID("НайдиЕды") : null;
         this.найдиЕдыС = nbt.getLong("НайдиЕдыС");
         this.найдиЕдыЗаМной = nbt.getBoolean("НайдиЕдыЗаМной");
@@ -3415,6 +3454,9 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     @Override
     public void addAdditionalSaveData(CompoundTag nbt) {
         super.addAdditionalSaveData(nbt);
+        if (this.владелец != null) {
+            nbt.putUUID("ВладелецБори", this.владелец);
+        }
         this.цветы.save(nbt);
         this.рыба.save(nbt);
         this.meters.save(nbt);

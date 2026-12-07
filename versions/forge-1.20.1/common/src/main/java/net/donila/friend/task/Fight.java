@@ -18,6 +18,7 @@ import net.donila.friend.entity.BoryaEntity;
 import net.donila.friend.meter.Tiredness;
 import net.donila.friend.move.Terrain;
 import net.donila.friend.skills.FightProgress;
+import net.donila.friend.skills.WorldSkills;
 import net.donila.friend.skills.OpenSkills;
 import net.donila.friend.talk.Lines;
 import net.donila.friend.talk.Remark;
@@ -202,6 +203,7 @@ public final class Fight implements Task {
     }
 
     private static void опыт(BoryaEntity who, Mob м) {
+        try (WorldSkills.Scope ignored = WorldSkills.использовать(who.владелец())) {
         int вес = м instanceof IronGolem ? 5 : (int)Math.min(Уверенность.вес(м, Снаряжение.незеритВесь(who)), 50.0);
         int уровень = FightProgress.добавитьОпыт(вес);
         McFriend.LOGGER
@@ -214,7 +216,7 @@ public final class Fight implements Task {
             who.показалУровень();
 
             for (Player игрок : мир.players()) {
-                if (игрок.distanceTo(who) <= 32.0) {
+                if (who.владелец() == null ? игрок.distanceTo(who) <= 32.0 : игрок.getUUID().equals(who.владелец())) {
                     игрок.displayClientMessage(Component.translatable("mcfriend.fight.level", new Object[]{уровень}), true);
                     игрок.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.0F);
                     игрок.playNotifySound((SoundEvent)SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.PLAYERS, 0.8F, 1.0F);
@@ -224,6 +226,7 @@ public final class Fight implements Task {
                     );
                 }
             }
+        }
         }
     }
 

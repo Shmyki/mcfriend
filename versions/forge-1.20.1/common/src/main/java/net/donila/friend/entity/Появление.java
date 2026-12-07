@@ -12,6 +12,7 @@ import net.donila.friend.talk.Remark;
 import net.donila.friend.task.Spots;
 import net.donila.friend.task.Teleport;
 import net.donila.friend.task.Уход;
+import net.donila.friend.skills.WorldSkills;
 
 
 
@@ -82,6 +83,7 @@ public final class Появление extends SavedData {
                 if (игрок.isAlive()
                     && !игрок.isSpectator()
                     && загружен(игрок)
+                    && (боря.владелец() == null || игрок.getUUID().equals(боря.владелец()))
                     && Teleport.наЭкране(игрок, боря)
                     && Remark.сказать(боря, Lines.ПЕРВАЯ_ФРАЗА, null)) {
                     боря.поздороваться(false);
@@ -93,28 +95,58 @@ public final class Появление extends SavedData {
     }
 
     private static void вошёл(ServerPlayer игрок, MinecraftServer сервер) {
+        if (игрок == null || System.getProperty("fabric-api.gametest") != null) {
+            return;
+        }
         ЗАГРУЖЕНЫ.remove(игрок.getUUID());
-        if (System.getProperty("fabric-api.gametest") == null) {
-            ServerLevel мир = сервер.overworld();
-            Появление память = (Появление)мир.getDataStorage().computeIfAbsent(Появление::load, Появление::new, "mcfriend_borya_appeared");
-            if (!память.решено) {
-                память.решено = true;
-                память.setDirty();
-                if (мир.getGameTime() < 1200L && игрок.serverLevel() == мир) {
-                    BoryaEntity боря = появиться(игрок);
-                    if (боря != null) {
-                        боря.поздороваться(true);
-                    }
+
+        UUID владелец = игрок.getUUID();
+        BoryaEntity боря = найтиСвоего(сервер, владелец);
+        if (боря == null) {
+            // Старый общий Боря из сохранения 1.20.1 переходит первому игроку, который вошёл после обновления.
+            for (ServerLevel уровень : сервер.getAllLevels()) {
+                боря = уровень.getEntities(ModEntities.BORYA, кандидат -> кандидат.isAlive() && кандидат.владелец() == null)
+                    .stream().findFirst().orElse(null);
+                if (боря != null) {
+                    боря.владелец(владелец);
+                    McFriend.LOGGER.info("Боря: прежний общий персонаж закреплён за UUID {}", владелец);
+                    break;
                 }
             }
         }
+
+        if (боря == null) {
+            боря = появиться(игрок);
+            if (боря != null) {
+                боря.поздороваться(true);
+            }
+        }
+
+        WorldSkills.синхронизировать(игрок);
+    }
+
+    private static BoryaEntity найтиСвоего(MinecraftServer сервер, UUID владелец) {
+        for (ServerLevel уровень : сервер.getAllLevels()) {
+            BoryaEntity найден = уровень.getEntities(ModEntities.BORYA,
+                    кандидат -> кандидат.isAlive() && владелец.equals(кандидат.владелец()))
+                .stream().findFirst().orElse(null);
+            if (найден != null) {
+                return найден;
+            }
+        }
+        return null;
     }
 
     public static BoryaEntity появиться(ServerPlayer игрок) {
         ServerLevel мир = игрок.serverLevel();
-        if (Уход.ушёл(мир)) {
-            McFriend.LOGGER.info("Боря: ушёл из этого мира навсегда — не появляюсь");
+        if (Уход.ушёл(мир, игрок.getUUID())) {
+            McFriend.LOGGER.info("Боря: ушёл из этого мира навсегда — не появляюсь для UUID {}", игрок.getUUID());
             return null;
+        }
+
+        BoryaEntity ужеЕсть = найтиСвоего(мир.getServer(), игрок.getUUID());
+        if (ужеЕсть != null) {
+            return ужеЕсть;
         }
 
         BoryaEntity боря = (BoryaEntity)ModEntities.BORYA.create(мир);
@@ -122,6 +154,7 @@ public final class Появление extends SavedData {
             return null;
         }
 
+        боря.владелец(игрок.getUUID());
         боря.bag().setItem(35, new ItemStack(Items.DIRT, 64));
         боря.bag().setItem(36, new ItemStack(Items.DIRT, 64));
         боря.bag().setItem(27, КиркаХозяйки.новая());

@@ -42,14 +42,14 @@ public final class ОкноБориСервер {
 
     public static BoryaEntity чей(ServerPlayer игрок) {
         BoryaEntity тут = игрок.serverLevel()
-            .getEntities(ModEntities.BORYA, б -> б.isAlive())
+            .getEntities(ModEntities.BORYA, б -> б.isAlive() && игрок.getUUID().equals(б.владелец()))
             .stream()
             .min(Comparator.comparingDouble(игрок::distanceToSqr))
             .orElse(null);
         if (тут == null && !ДругойМир.верхний(игрок.serverLevel())) {
             for (ServerLevel мир : игрок.server.getAllLevels()) {
                 if (тут == null && ДругойМир.верхний(мир)) {
-                    тут = (BoryaEntity)мир.getEntities(ModEntities.BORYA, б -> б.isAlive()).stream().findFirst().orElse(null);
+                    тут = (BoryaEntity)мир.getEntities(ModEntities.BORYA, б -> б.isAlive() && игрок.getUUID().equals(б.владелец())).stream().findFirst().orElse(null);
                 }
             }
         }
