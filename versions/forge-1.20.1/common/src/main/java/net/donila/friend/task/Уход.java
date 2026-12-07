@@ -12,6 +12,7 @@ import net.donila.friend.talk.Lines;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -38,9 +39,10 @@ public final class Уход extends SavedData {
     private static Уход load(CompoundTag тег) {
         Уход у = new Уход();
         у.ушёл = тег.getBoolean("ушёл");
-        for (String id : тег.getList("ушлиВладельцы", 8).stream().map(t -> t.getAsString()).toList()) {
+        ListTag владельцы = тег.getList("ушлиВладельцы", 8);
+        for (int i = 0; i < владельцы.size(); i++) {
             try {
-                у.ушлиВладельцы.add(UUID.fromString(id));
+                у.ушлиВладельцы.add(UUID.fromString(владельцы.getString(i)));
             } catch (IllegalArgumentException ignored) {
             }
         }
@@ -49,7 +51,7 @@ public final class Уход extends SavedData {
 
     public CompoundTag save(CompoundTag nbt) {
         nbt.putBoolean("ушёл", this.ушёл);
-        net.minecraft.nbt.ListTag владельцы = new net.minecraft.nbt.ListTag();
+        ListTag владельцы = new ListTag();
         for (UUID owner : this.ушлиВладельцы) {
             владельцы.add(net.minecraft.nbt.StringTag.valueOf(owner.toString()));
         }
