@@ -199,13 +199,6 @@ public final class WorldSkills extends SavedData {
             }
         });
         Platform.get().events().playerJoin((игрок, сервер) -> синхронизировать(игрок));
-        Platform.get().events().serverTickEnd(сервер -> {
-            for (ServerPlayer игрок : сервер.getPlayerList().getPlayers()) {
-                try (Scope ignored = использовать(игрок.getUUID())) {
-                    BoryaProgress.тик(сервер.overworld());
-                }
-            }
-        });
         Platform.get().events().serverStopped(сервер -> {
             СЕРВЕРНЫЙ_МИР = null;
             сейчас = new WorldSkills();
@@ -236,6 +229,7 @@ public final class WorldSkills extends SavedData {
                 }
                 case "mine_open" -> MineProgress.окноШахтыОткрылось();
                 case "mine_resume" -> MineProgress.вИгре();
+                case "mine_pickaxe_shown" -> MineProgress.показатьКирку();
                 default -> {
                 }
             }
