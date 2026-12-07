@@ -20,6 +20,7 @@ import net.donila.friend.home.BoryaBeds;
 import net.donila.friend.home.HomeZones;
 import net.donila.friend.home.PlacedMarks;
 import net.donila.friend.skills.MineProgress;
+import net.donila.friend.skills.WorldSkills;
 import net.donila.friend.skills.ОкноШахты;
 import net.donila.friend.task.ВерстакПоказ;
 import net.donila.friend.wheel.WheelAsk;
@@ -62,6 +63,9 @@ public class McFriendClient {
         ПроверкаКлиент.register();
         openMark = Platform.get().client().registerKeyBinding(new KeyMapping("key.mcfriend.mark", Type.KEYSYM, 66, "category.mcfriend"));
         ОкноБориКлиент.register();
+        Platform.get().network().onClient(WorldSkills.Sync.class, (payload, context) ->
+            context.client().execute(() -> WorldSkills.принятьСнимок(payload.owner(), payload.data()))
+        );
         Platform.get().network().onClient(ОкноШахты.class, (payload, context) -> context.client().execute(() -> SkillsScreen.шахтуСразу = true));
         Platform.get().network().onClient(WheelShow.class, (payload, context) -> context.client().execute(() -> {
             if (context.client().screen == null) {
@@ -91,6 +95,7 @@ public class McFriendClient {
             }
         });
         Platform.get().client().playDisconnect((handler, client) -> {
+            WorldSkills.очиститьКлиента();
             PathDebugRenderer.forget();
             RouteDebugRenderer.forget();
             BoxRenderer.forget();
@@ -106,6 +111,7 @@ public class McFriendClient {
         Platform.get().client().hud(BubbleHud::draw);
         Platform.get().client().tickEnd(
                 client -> {
+                    WorldSkills.владелецКлиента(client.player == null ? null : client.player.getUUID());
                     WalkerWatch.tick(client);
                     Tracer.tick(client);
                     boolean можно = SkillsScreen.можноОткрыть(client);
