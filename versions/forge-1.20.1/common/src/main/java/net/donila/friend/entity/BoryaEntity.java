@@ -45,6 +45,7 @@ import net.donila.friend.perception.Ears;
 import net.donila.friend.perception.Weather;
 import net.donila.friend.skills.BoryaProgress;
 import net.donila.friend.skills.FightProgress;
+import net.donila.friend.skills.WorldSkills;
 import net.donila.friend.talk.Bubble;
 import net.donila.friend.talk.Lines;
 import net.donila.friend.talk.Met;
@@ -309,6 +310,7 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     private boolean дерётся;
     private boolean бросили;
     private int уровеньПоказанДо;
+    private UUID владелец;
     private final Notes notes = new Notes();
     public static final String ДАЛ = "игрок дал";
     public static final String СКАЗАЛ = "сказал игроку";
@@ -601,8 +603,26 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
         this.entityData.define(TIGHT, false);
     }
 
+    public UUID владелец() {
+        return this.владелец;
+    }
+
+    public void владелец(UUID владелец) {
+        this.владелец = владелец;
+    }
+
     @Override
     public void tick() {
+        if (!this.level().isClientSide && this.владелец != null) {
+            try (WorldSkills.Scope ignored = WorldSkills.использовать(this.владелец)) {
+                this.tickOwned();
+            }
+        } else {
+            this.tickOwned();
+        }
+    }
+
+    private void tickOwned() {
         super.tick();
         if (!this.неВСвоёмМире()) {
             if (!this.level().isClientSide && this.tickCount > this.осматриваетсяДо && (Boolean)this.entityData.get(LOOKS)) {
@@ -3323,6 +3343,7 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     @Override
     public void readAdditionalSaveData(CompoundTag nbt) {
         super.readAdditionalSaveData(nbt);
+        this.владелец = nbt.hasUUID("ВладелецБори") ? nbt.getUUID("ВладелецБори") : null;
         this.найдиЕды = nbt.hasUUID("НайдиЕды") ? nbt.getUUID("НайдиЕды") : null;
         this.найдиЕдыС = nbt.getLong("НайдиЕдыС");
         this.найдиЕдыЗаМной = nbt.getBoolean("НайдиЕдыЗаМной");
@@ -3415,6 +3436,9 @@ public class BoryaEntity extends WalkerEntity implements Faced, Speaks {
     @Override
     public void addAdditionalSaveData(CompoundTag nbt) {
         super.addAdditionalSaveData(nbt);
+        if (this.владелец != null) {
+            nbt.putUUID("ВладелецБори", this.владелец);
+        }
         this.цветы.save(nbt);
         this.рыба.save(nbt);
         this.meters.save(nbt);
