@@ -26,7 +26,10 @@ public final class FightProgress {
         return OpenSkills.открыт("fight", id);
     }
 
-    public static synchronized boolean взять(String id) {
+        public static synchronized boolean взять(String id) {
+        if (WorldSkills.клиентскийПоток()) {
+            return WorldSkills.запроситьПотратить("take", "fight", id);
+        }
         WorldSkills н = WorldSkills.get();
         if (н.очкиБоя > 0 && !взят(id)) {
             н.очкиБоя--;
