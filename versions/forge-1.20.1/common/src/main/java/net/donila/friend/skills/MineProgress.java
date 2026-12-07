@@ -17,6 +17,10 @@ public final class MineProgress {
     private MineProgress() {
     }
 
+    public static void очиститьКлиентскоеСостояние() {
+        КЛИЕНТ_ВОЗВРАТ_ОТПРАВЛЕН = false;
+    }
+
     public static int очки() {
         return Math.max(0, WorldSkills.get().очкиШахты);
     }
