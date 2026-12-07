@@ -1,6 +1,8 @@
 package net.donila.friend.task;
 
 import java.util.Set;
+import java.util.HashSet;
+import java.util.UUID;
 import net.donila.friend.platform.Platform;
 import net.donila.friend.McFriend;
 import net.donila.friend.entity.BoryaEntity;
@@ -28,6 +30,7 @@ public final class Уход extends SavedData {
     static final int ЧАСТИЦ = 320;
     private static final String ИМЯ = "mcfriend_borya_left";
     private boolean ушёл;
+    private final Set<UUID> ушлиВладельцы = new HashSet<>();
 
     private Уход() {
     }
@@ -35,11 +38,22 @@ public final class Уход extends SavedData {
     private static Уход load(CompoundTag тег) {
         Уход у = new Уход();
         у.ушёл = тег.getBoolean("ушёл");
+        for (String id : тег.getList("ушлиВладельцы", 8).stream().map(t -> t.getAsString()).toList()) {
+            try {
+                у.ушлиВладельцы.add(UUID.fromString(id));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
         return у;
     }
 
     public CompoundTag save(CompoundTag nbt) {
         nbt.putBoolean("ушёл", this.ушёл);
+        net.minecraft.nbt.ListTag владельцы = new net.minecraft.nbt.ListTag();
+        for (UUID owner : this.ушлиВладельцы) {
+            владельцы.add(net.minecraft.nbt.StringTag.valueOf(owner.toString()));
+        }
+        nbt.put("ушлиВладельцы", владельцы);
         return nbt;
     }
 
@@ -51,15 +65,24 @@ public final class Уход extends SavedData {
         return мир instanceof ServerLevel с && of(с.getServer()).ушёл;
     }
 
+    public static boolean ушёл(Level мир, UUID владелец) {
+        if (!(мир instanceof ServerLevel уровень)) {
+            return false;
+        }
+        Уход данные = of(уровень.getServer());
+        return владелец == null ? данные.ушёл : данные.ушлиВладельцы.contains(владелец);
+    }
+
     public static void забытьДляПроверки(ServerLevel мир) {
         Уход у = of(мир.getServer());
         у.ушёл = false;
+        у.ушлиВладельцы.clear();
         у.setDirty();
     }
 
     public static void register() {
         Platform.get().events().entityLoad((сущность, мир) -> {
-            if (сущность instanceof BoryaEntity && ушёл(мир)) {
+            if (сущность instanceof BoryaEntity боря && ушёл(мир, боря.владелец())) {
                 McFriend.LOGGER.info("Боря: он ушёл из этого мира навсегда — не появляется");
                 сущность.discard();
             }
@@ -97,12 +120,19 @@ public final class Уход extends SavedData {
                 мир.addFreshEntity(молния);
             }
 
-            for (ServerPlayer игрок : мир.getServer().getPlayerList().getPlayers()) {
-                игрок.sendSystemMessage(Component.translatable("mcfriend.walled.left").withStyle(ChatFormatting.RED));
-            }
-
             Уход у = of(мир.getServer());
-            у.ушёл = true;
+            if (who.владелец() == null) {
+                у.ушёл = true;
+                for (ServerPlayer игрок : мир.getServer().getPlayerList().getPlayers()) {
+                    игрок.sendSystemMessage(Component.translatable("mcfriend.walled.left").withStyle(ChatFormatting.RED));
+                }
+            } else {
+                у.ушлиВладельцы.add(who.владелец());
+                ServerPlayer владелец = мир.getServer().getPlayerList().getPlayer(who.владелец());
+                if (владелец != null) {
+                    владелец.sendSystemMessage(Component.translatable("mcfriend.walled.left").withStyle(ChatFormatting.RED));
+                }
+            }
             у.setDirty();
             McFriend.LOGGER.info("Боря: ушёл из этого мира навсегда, у {} {} {}", new Object[]{Math.round(где.x), Math.round(где.y), Math.round(где.z)});
             who.discard();
