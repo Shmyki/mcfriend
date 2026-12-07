@@ -16,6 +16,7 @@ import net.minecraft.nbt.IntTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.saveddata.SavedData;
 
@@ -156,6 +157,15 @@ public final class WorldSkills extends SavedData {
         return КЛИЕНТ_ВЛАДЕЛЕЦ.get() != null;
     }
 
+    public static boolean запроситьПотратить(String action, String branch, String id) {
+        UUID owner = КЛИЕНТ_ВЛАДЕЛЕЦ.get();
+        if (owner == null || !Platform.get().canSendToServer(Spend.ID)) {
+            return false;
+        }
+        Platform.get().sendToServer(new Spend(action, branch, id));
+        return true;
+    }
+
     public static void принятьСнимок(UUID owner, CompoundTag data) {
         if (owner != null && data != null) {
             WorldSkills profile = load(data);
@@ -188,6 +198,13 @@ public final class WorldSkills extends SavedData {
             }
         });
         Platform.get().events().playerJoin((игрок, сервер) -> синхронизировать(игрок));
+        Platform.get().events().serverTickEnd(сервер -> {
+            for (ServerPlayer игрок : сервер.getPlayerList().getPlayers()) {
+                try (Scope ignored = использовать(игрок.getUUID())) {
+                    BoryaProgress.тик(сервер.overworld());
+                }
+            }
+        });
         Platform.get().events().serverStopped(сервер -> {
             СЕРВЕРНЫЙ_МИР = null;
             сейчас = new WorldSkills();
