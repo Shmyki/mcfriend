@@ -216,7 +216,7 @@ public final class Fight implements Task {
             who.показалУровень();
 
             for (Player игрок : мир.players()) {
-                if (игрок.distanceTo(who) <= 32.0) {
+                if (who.владелец() == null ? игрок.distanceTo(who) <= 32.0 : игрок.getUUID().equals(who.владелец())) {
                     игрок.displayClientMessage(Component.translatable("mcfriend.fight.level", new Object[]{уровень}), true);
                     игрок.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 1.0F, 1.0F);
                     игрок.playNotifySound((SoundEvent)SoundEvents.NOTE_BLOCK_BELL.value(), SoundSource.PLAYERS, 0.8F, 1.0F);
