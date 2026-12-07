@@ -50,7 +50,10 @@ public final class MineProgress {
         return "находки".equals(id);
     }
 
-    public static synchronized boolean взять(String id) {
+        public static synchronized boolean взять(String id) {
+        if (WorldSkills.клиентскийПоток()) {
+            return WorldSkills.запроситьПотратить("take", "mine", id);
+        }
         WorldSkills н = WorldSkills.get();
         if (!"к1".equals(id) && !скоро(id) && н.очкиШахты > 0 && !взят(id)) {
             н.очкиШахты--;
