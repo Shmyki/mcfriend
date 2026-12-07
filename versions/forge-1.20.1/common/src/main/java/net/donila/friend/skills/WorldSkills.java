@@ -166,6 +166,16 @@ public final class WorldSkills extends SavedData {
         return true;
     }
 
+
+    public static boolean запроситьПотратить(String action, String branch, String id) {
+        UUID owner = КЛИЕНТ_ВЛАДЕЛЕЦ.get();
+        if (owner == null || !Platform.get().canSendToServer(Spend.ID)) {
+            return false;
+        }
+        Platform.get().sendToServer(new Spend(action, branch, id));
+        return true;
+    }
+
     public static void принятьСнимок(UUID owner, CompoundTag data) {
         if (owner != null && data != null) {
             WorldSkills profile = load(data);
