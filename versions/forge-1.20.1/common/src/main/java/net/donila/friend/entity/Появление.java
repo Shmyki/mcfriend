@@ -83,6 +83,7 @@ public final class Появление extends SavedData {
                 if (игрок.isAlive()
                     && !игрок.isSpectator()
                     && загружен(игрок)
+                    && (боря.владелец() == null || игрок.getUUID().equals(боря.владелец()))
                     && Teleport.наЭкране(игрок, боря)
                     && Remark.сказать(боря, Lines.ПЕРВАЯ_ФРАЗА, null)) {
                     боря.поздороваться(false);
